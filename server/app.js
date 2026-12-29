@@ -1,5 +1,6 @@
 // Le bot : reçoit les commandes et les clics de Discord, et y répond.
 import { creneauEnClair, dateLocale, instants, lireDate, periode, proposer, seChevauchent, versInstant } from './dates.js';
+import { COMMANDES } from './commandes.js';
 import { signatureValide } from './discord.js';
 import {
   dejaUnVote, indispoEnClair, listeIndispos, messageAnnonce, messageValide, messageVote,
@@ -184,7 +185,15 @@ export function creerApp({ config, base, agenda, discord, clePublique, serveur, 
     if (!valide) return new Response('Signature refusée', { status: 401 });
 
     const i = JSON.parse(corps);
-    if (i.type === 1) return Response.json({ type: 1 });
+    // Discord vérifie l'adresse du bot quand on l'enregistre : on en profite pour déclarer les commandes.
+    // Si ça échoue, le site de Discord refuse l'adresse, et l'erreur est dans le journal.
+    if (i.type === 1) {
+      try { await discord.declarer(i.application_id, serveur, COMMANDES); } catch (e) {
+        journal(e);
+        return new Response('Commandes non déclarées', { status: 500 });
+      }
+      return Response.json({ type: 1 });
+    }
     // Un seul serveur : personne d'autre ne peut toucher à l'agenda du groupe.
     if (i.guild_id !== serveur || !i.member) return Response.json(chuchoter(texteSimple('Ce bot ne marche que sur le serveur du groupe.')));
     try {

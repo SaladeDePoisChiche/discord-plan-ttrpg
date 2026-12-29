@@ -7,7 +7,7 @@ export default defineConfig({
     entrypoint: './server/index.js',
     compatibilityDate: '2026-12-17',
     env: {
-      DB: bindings.d1({ name: 'discord-plan-ttrpg', id: '22a06cd1-ffec-4a2a-921d-ad84c1e632c7' }),
+      DB: bindings.d1({ id: '22a06cd1-ffec-4a2a-921d-ad84c1e632c7' }),
       DISCORD_CLE_PUBLIQUE: bindings.secret(),
       DISCORD_JETON: bindings.secret(),
       DISCORD_SERVEUR: bindings.secret(),

@@ -32,6 +32,8 @@ export function clientDiscord({ jeton, requete = (...a) => fetch(...a), attendre
     }
   }
   return {
+    /** Remplace la liste des commandes du serveur. La refaire ne change rien. */
+    declarer: (application, serveur, commandes) => appeler('PUT', `/applications/${application}/guilds/${serveur}/commands`, () => commandes),
     publier: (salon, message) => appeler('POST', `/channels/${salon}/messages`, () => message),
     modifier: (salon, id, creer) => appeler('PATCH', `/channels/${salon}/messages/${id}`, creer),
     /** Remplit la réponse « réfléchit… » d'une commande. */

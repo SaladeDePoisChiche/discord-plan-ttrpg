@@ -22,6 +22,9 @@ Dans `config.json` : nombre de joueurs, de semaines et de dates, dates par semai
 - `simulateur/` : le faux Discord, jamais mis en ligne.
 - `migrations/` : les tables de la base.
 
+## Changer les commandes
+Le bot les déclare quand Discord vérifie son adresse. Après une modification de `server/commandes.js` et une mise en ligne, change la fin de l'**Interactions Endpoint URL** sur le site de Discord (par exemple `/?v=2`), puis enregistre.
+
 ## Secrets
 Aucune clé ici : ce dossier est copié dans iCloud. Elles iront directement dans Cloudflare.
 

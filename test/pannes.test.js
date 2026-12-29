@@ -38,3 +38,15 @@ test('sécurité : signature, vieux messages, autre serveur', async () => {
   assert.match((await r.json()).data.content, /que sur le serveur/);
   assert.equal(t.salon.length, 0);
 });
+
+test('la vérification de Discord déclare les commandes, et échoue si c’est impossible', async () => {
+  const t = await lancer();
+  await t.brut({ type: 1, application_id: 'bot' });
+  const [[application, serveur, commandes]] = t.declarees;
+  assert.deepEqual([application, serveur], ['bot', 'serveur-test']);
+  assert.deepEqual(commandes.map((c) => c.name), ['session', 'indispo', 'list-indispo']);
+  await t.brut({ type: 1 }, { signature: '00'.repeat(64) });
+  assert.equal(t.declarees.length, 1, 'rien sans une vraie signature');
+  const panne = await lancer({ surcharge: { declarer: async () => { throw new Error('refusé'); } } });
+  assert.equal((await panne.brut({ type: 1 })).r.status, 500);
+});

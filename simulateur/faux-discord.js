@@ -43,7 +43,9 @@ export async function fauxDiscord({ db, agenda, maintenant, surcharge = {}, jour
     return m;
   };
   const parJeton = new Map(); // ce que « @original » désigne pour chaque clic
+  const declarees = [];
   const discord = {
+    declarer: async (...x) => { declarees.push(x); },
     publier: async (_, message) => nouveau(salon, {}, message),
     modifier: async (_, id, creer) => Object.assign(salon.find((m) => m.id === id), await creer()),
     completer: async (i, message) => Object.assign(parJeton.get(i.token), message, { attente: false }),
@@ -82,7 +84,7 @@ export async function fauxDiscord({ db, agenda, maintenant, surcharge = {}, jour
   }
 
   return {
-    salon, prives, brut,
+    salon, prives, declarees, brut,
     commande: (personne, name, options = []) => envoyer(personne, { type: 2, data: { name, options } }),
     clic: (personne, message, custom_id, values) => envoyer(personne, { type: 3, data: { custom_id, values } }, message),
   };

@@ -1,0 +1,15 @@
+{
+  "fuseau": "Europe/Paris",
+  "joueurs": 5,
+  "semaines": 6,
+  "nombreDates": 8,
+  "maxParSemaine": 2,
+  "titre": "Session JDR",
+  "horaires": {
+    "semaine": [{ "moment": "soir", "debut": "19:00", "fin": "23:00" }],
+    "weekend": [
+      { "moment": "aprem", "debut": "14:00", "fin": "18:00" },
+      { "moment": "soir", "debut": "19:00", "fin": "23:00" }
+    ]
+  }
+}

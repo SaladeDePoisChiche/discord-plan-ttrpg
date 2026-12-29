@@ -1,0 +1,10 @@
+node_modules/
+dist/
+.env
+.env.*
+.dev.vars*
+.wrangler/
+.cloudflare/
+.DS_Store
+*.pem
+*cle*.json

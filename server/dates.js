@@ -6,6 +6,7 @@ const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 
 const jourUTC = (date) => Date.parse(`${date}T00:00:00Z`);
 export const ajouterJours = (date, n) => new Date(jourUTC(date) + n * JOUR_MS).toISOString().slice(0, 10);
 export const numeroJour = (date) => new Date(jourUTC(date)).getUTCDay();
+export const lundiDe = (date) => ajouterJours(date, -((numeroJour(date) + 6) % 7));
 
 function horlogeLocale(instant, fuseau) {
   const p = Object.fromEntries(
@@ -66,9 +67,16 @@ export function lireDate(texte, depuis) {
 
 export const seChevauchent = (a, b) => a.debut < b.fin && b.debut < a.fin;
 
+/** Vrai si la date est, par exemple, le 1er (rang 1) ou le dernier (rang 5) de ses samedis dans le mois. */
+function auRang(date, rang) {
+  if (rang === 5) return ajouterJours(date, 7).slice(0, 7) !== date.slice(0, 7);
+  return Math.ceil(Number(date.slice(8)) / 7) === rang;
+}
+
 export function gene(indispo, creneau) {
   if (creneau.date < indispo.du || (indispo.au && creneau.date > indispo.au)) return false;
   if (indispo.jour !== null && indispo.jour !== numeroJour(creneau.date)) return false;
+  if (indispo.rang && !auRang(creneau.date, indispo.rang)) return false;
   return indispo.moment === 'journee' || indispo.moment === creneau.moment;
 }
 
@@ -78,6 +86,36 @@ export const instants = (c, fuseau) => ({ debut: versInstant(c.date, c.debut, fu
 export function periode(config, maintenant) {
   const aujourdhui = dateLocale(maintenant, config.fuseau);
   return { du: ajouterJours(aujourdhui, 1), au: ajouterJours(aujourdhui, config.semaines * 7) };
+}
+
+/** Les lundis des semaines où noter une indispo, celle d'aujourd'hui comprise. */
+export function semaines(config, maintenant) {
+  const lundis = [];
+  for (let l = lundiDe(dateLocale(maintenant, config.fuseau)); l <= periode(config, maintenant).au; l = ajouterJours(l, 7)) lundis.push(l);
+  return lundis;
+}
+
+/**
+ * Les jours qu'on peut cocher : [{ jour, date, rang }], du lundi au dimanche, sans ceux déjà passés.
+ * semaine : son lundi, « toutes », ou « mois1 » à « mois5 » (le premier… le dernier du mois).
+ */
+export function joursDe(semaine, aujourdhui) {
+  const jours = [1, 2, 3, 4, 5, 6, 0];
+  if (semaine === 'toutes') return jours.map((jour) => ({ jour, date: null, rang: null }));
+  if (semaine.startsWith('mois')) return jours.map((jour) => ({ jour, date: null, rang: Number(semaine[4]) }));
+  return jours.map((jour, i) => ({ jour, date: ajouterJours(semaine, i), rang: null })).filter((j) => j.date >= aujourdhui);
+}
+
+/** Les jours cochés -> les indispos à noter. Les jours qui se suivent forment une seule période. */
+export function enIndispos(jours, moment, aujourdhui) {
+  const liste = [];
+  for (const { jour, date, rang } of jours) {
+    const avant = liste.at(-1);
+    if (date === null) liste.push({ jour, rang, moment, du: aujourdhui, au: null });
+    else if (avant && ajouterJours(avant.au, 1) === date) avant.au = date;
+    else liste.push({ jour: null, rang: null, moment, du: date, au: date });
+  }
+  return liste;
 }
 
 /**
@@ -93,7 +131,7 @@ export function proposer({ config, maintenant, occupes, indispos, dejaVues = [] 
   for (let date = du; date <= au; date = ajouterJours(date, 1)) {
     const jour = numeroJour(date);
     const weekend = jour === 0 || jour === 6;
-    const semaine = ajouterJours(date, -((jour + 6) % 7)); // son lundi
+    const semaine = lundiDe(date);
     for (const h of config.horaires[weekend ? 'weekend' : 'semaine']) {
       const c = { date, ...h };
       if (vues.has(`${date} ${h.moment}`)) continue;

@@ -68,3 +68,19 @@ test('été comme hiver, 19h reste 19h à Paris', () => {
   assert.equal(debut('2027-07-15'), '2027-07-15T17:00:00.000Z');
   assert.equal(creneauEnClair({ date: '2027-02-01', debut: '19:00', fin: '23:00' }), 'lundi 1er février, 19h-23h');
 });
+
+test('indispos mensuelles : premier, quatrième, dernier', () => {
+  const touches = (rang, jour, mois, nb) => Array.from({ length: nb }, (_, i) => `${mois}-${String(i + 1).padStart(2, '0')}`)
+    .filter((date) => gene({ jour, rang, moment: 'journee', du: '2026-12-29', au: null }, { date, moment: 'soir' }))
+    .map((d) => Number(d.slice(8)));
+  assert.deepEqual(touches(1, 6, '2027-01', 31), [2]);
+  assert.deepEqual(touches(1, 5, '2027-01', 31), [1], 'le mois commence ce jour-là');
+  // Cinq samedis en janvier 2027 : le quatrième n'est pas le dernier. Quatre en février : c'est le même.
+  assert.deepEqual(touches(4, 6, '2027-01', 31), [23]);
+  assert.deepEqual(touches(5, 6, '2027-01', 31), [30]);
+  assert.deepEqual(touches(4, 6, '2027-02', 28), [27]);
+  assert.deepEqual(touches(5, 6, '2027-02', 28), [27]);
+  assert.deepEqual(touches(5, 0, '2027-12', 31), [26], 'en fin d’année');
+  const dates = lancer({ indispos: [{ personne: 'lea', jour: 6, rang: 1, moment: 'journee', du: '2026-12-29', au: null }] });
+  assert.ok(dates.every((c) => !['2027-01-02', '2027-02-06'].includes(c.date) && c.genes === 0));
+});

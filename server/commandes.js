@@ -31,5 +31,6 @@ export const COMMANDES = [
       },
     ],
   },
+  { name: 'bouton-indispo', description: 'Affiche dans ce salon le bouton pour noter ses indispos', contexts: [0] },
   { name: 'list-indispo', description: 'Montre les indispos de tout le monde, et retire les tiennes', contexts: [0] },
 ];

@@ -15,12 +15,20 @@ export function ouvrirBase(db) {
     noterPersonne: ({ id, nom }) => change(
       'INSERT INTO personnes (id, nom) VALUES (?1, ?2) ON CONFLICT (id) DO UPDATE SET nom = ?2 WHERE nom <> ?2', id, nom),
 
-    ajouterIndispo: ({ personne, jour, moment, du, au }) => change(
-      'INSERT INTO indispos (personne, jour, moment, du, au) VALUES (?, ?, ?, ?, ?)', personne, jour, moment, du, au),
+    /** Renvoie les numéros des indispos ajoutées. Celles déjà notées à l'identique sont ignorées. */
+    async ajouterIndispos(personne, liste) {
+      const resultats = await db.batch(liste.map(({ jour, rang = null, moment, du, au }) => requete(
+        `INSERT INTO indispos (personne, jour, moment, du, au, rang)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE NOT EXISTS (
+           SELECT 1 FROM indispos
+           WHERE personne = ?1 AND jour IS ?2 AND moment = ?3 AND au IS ?5 AND rang IS ?6 AND (jour IS NOT NULL OR du = ?4))
+         RETURNING id`, personne, jour, moment, du, au, rang)));
+      return resultats.flatMap((r) => r.results.map((x) => x.id));
+    },
     /** Les indispos qui comptent encore. */
     indispos: (aujourdhui) => tous(
       `SELECT i.*, p.nom FROM indispos i JOIN personnes p ON p.id = i.personne
-       WHERE i.au IS NULL OR i.au >= ? ORDER BY p.nom, i.personne, i.jour IS NULL, (i.jour + 6) % 7, i.du, i.id`, aujourdhui),
+       WHERE i.au IS NULL OR i.au >= ? ORDER BY p.nom, i.personne, i.jour IS NULL, i.rang, (i.jour + 6) % 7, i.du, i.id`, aujourdhui),
     retirerIndispo: (id, personne) => change('DELETE FROM indispos WHERE id = ? AND personne = ?', id, personne),
 
     session: (id) => un('SELECT * FROM votes_session WHERE id = ?', id),

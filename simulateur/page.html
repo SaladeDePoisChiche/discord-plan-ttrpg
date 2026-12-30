@@ -21,6 +21,7 @@
   .s1 { background: #5865f2; } .s3 { background: #248046; } .s4 { background: #da373c; }
   .ping { background: #5865f255; color: #c9cdfb; border-radius: 3px; }
   form { display: flex; flex-wrap: wrap; gap: 8px; width: 100%; } [hidden] { display: none !important; }
+  .coches { flex-direction: column; } .coches input { width: auto; min-height: 0; } .coches button { align-self: flex-start; }
   details { width: 100%; } input { width: 130px; background: #1e1f22; }
 </style>
 <header>
@@ -32,6 +33,7 @@
 <footer>
   <button class="s1" data-cmd="session">/session</button>
   <button id="ouvrir">/indispo</button>
+  <button data-cmd="bouton-indispo">/bouton-indispo</button>
   <button data-cmd="list-indispo">/list-indispo</button>
   <button id="autres">🧪 Les autres disent oui à tout</button>
   <form id="indispo" hidden>
@@ -76,6 +78,11 @@ function afficher({ joueurs, messages, agenda }) {
     for (const e of m.embeds ?? []) boite.append(el('div', { className: 'embed' }, el('h2', {}, e.title), riche(e.description), el('div', { className: 'note' }, e.footer?.text ?? '')));
     for (const l of m.components ?? []) boite.append(el('div', { className: 'rang' }, ...l.components.map((c) => {
       if (c.type === 2) return el('button', { className: `s${c.style}`, onclick: () => envoyer({ message: m.id, bouton: c.custom_id }) }, `${c.emoji ? `${c.emoji.name} ` : ''}${c.label}`);
+      if (c.max_values > 1) return el('form', { className: 'coches', onsubmit: (e) => {
+        e.preventDefault();
+        const valeurs = [...new FormData(e.target).keys()];
+        if (valeurs.length) envoyer({ message: m.id, bouton: c.custom_id, valeurs });
+      } }, el('div', { className: 'note' }, c.placeholder), ...c.options.map((o) => el('label', {}, el('input', { type: 'checkbox', name: o.value }), ` ${o.label}`)), el('button', {}, 'OK'));
       return el('select', { ariaLabel: c.placeholder, onchange: (e) => envoyer({ message: m.id, bouton: c.custom_id, valeurs: [e.target.value] }) },
         el('option', { value: '', disabled: true, selected: true }, c.placeholder), ...c.options.map((o) => el('option', { value: o.value }, o.label)));
     })));

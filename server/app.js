@@ -1,14 +1,15 @@
 // Le bot : reçoit les commandes et les clics de Discord, et y répond.
-import { creneauEnClair, dateLocale, instants, lireDate, periode, proposer, seChevauchent, versInstant } from './dates.js';
+import { creneauEnClair, dateLocale, enIndispos, instants, joursDe, lireDate, periode, proposer, seChevauchent, semaines, versInstant } from './dates.js';
 import { COMMANDES } from './commandes.js';
 import { signatureValide } from './discord.js';
 import {
-  dejaUnVote, indispoEnClair, listeIndispos, messageAnnonce, messageValide, messageVote,
-  question, recapitulatif, refusee, texteSimple,
+  choixJours, choixMoment, choixRang, choixSemaine, dejaUnVote, indispoEnClair, indisposNotees, listeIndispos,
+  messageAnnonce, messageBouton, messageValide, messageVote, question, recapitulatif, refusee, texteSimple,
 } from './messages.js';
 
 // Les façons de répondre à Discord, qui attend moins de 3 secondes.
 const chuchoter = (message) => ({ type: 4, data: { ...message, flags: 64 } }); // visible par une seule personne
+const afficher = (message) => ({ type: 4, data: message }); // visible par tout le salon, sans avoir besoin de droits
 const remplacer = (message) => ({ type: 7, data: message });
 const PATIENTER = { type: 5, data: { flags: 64 } };
 const RIEN = { type: 6 };
@@ -75,9 +76,24 @@ export function creerApp({ config, base, agenda, discord, clePublique, serveur, 
     } else if (o['jusqu-au'] && !(au = lireDate(o['jusqu-au'], jour))) return illisible(o['jusqu-au']);
     if (au && au < du) return chuchoter(texteSimple('La fin est avant le début : vérifie les dates.'));
     if (au && au < jour) return chuchoter(texteSimple('Cette date est déjà passée.'));
-    const indispo = { personne: moi.id, jour: sorte === 'dates' ? null : o.jour, moment: o.moment ?? 'journee', du, au };
-    return base.ajouterIndispo(indispo).then(() => chuchoter(texteSimple(
+    const indispo = { jour: sorte === 'dates' ? null : o.jour, moment: o.moment ?? 'journee', du, au };
+    return base.ajouterIndispos(moi.id, [indispo]).then(() => chuchoter(texteSimple(
       `C’est noté : pas dispo **${indispoEnClair(indispo, jour)}**.\nPour voir ou retirer tes indispos : \`/list-indispo\``)));
+  }
+
+  const semaineAChoisir = (avant) => choixSemaine(semaines(config, maintenant()), avant);
+  const DEPASSE = 'Ces jours sont passés.\n';
+  function joursChoisis(semaine, valeurs) {
+    const jours = joursDe(semaine, aujourdhui());
+    return valeurs.includes('tout') ? jours : jours.filter((j) => valeurs.includes(String(j.jour)));
+  }
+  async function noterIndispos(moi, semaine, valeurs, moment) {
+    const liste = enIndispos(joursChoisis(semaine, valeurs), moment, aujourdhui());
+    if (!liste.length) return semaineAChoisir(DEPASSE);
+    const ajoutees = await base.ajouterIndispos(moi.id, liste);
+    const vote = await base.enCours();
+    const voteAFaire = vote && (await duTour(vote)).some((c) => !c.reponses.some((r) => r.personne === moi.id));
+    return indisposNotees(liste, ajoutees, aujourdhui(), voteAFaire);
   }
 
   /** La prochaine date sans réponse, ou le récapitulatif quand tout est rempli. */
@@ -142,10 +158,11 @@ export function creerApp({ config, base, agenda, discord, clePublique, serveur, 
     if (i.type === 2) {
       if (i.data.name === 'session') return [PATIENTER, () => lancerSession(i)];
       if (i.data.name === 'indispo') return [await commandeIndispo(i, moi)];
+      if (i.data.name === 'bouton-indispo') return [afficher(messageBouton())];
       if (i.data.name === 'list-indispo') return [chuchoter(listeIndispos(await base.indispos(aujourdhui()), moi.id, aujourdhui()))];
     }
     if (i.type === 3) {
-      const [action, id, detail] = i.data.custom_id.split(':');
+      const [action, id, detail, moment] = i.data.custom_id.split(':');
       if (action === 'rep') {
         const session = await base.session(id);
         const actuel = session?.statut === 'ouverte' && (!session.message || session.message === i.message.id);
@@ -162,6 +179,24 @@ export function creerApp({ config, base, agenda, discord, clePublique, serveur, 
         const rang = creneaux.findIndex((c) => String(c.id) === i.data.values[0]);
         return [remplacer(rang < 0 ? FERME : question(creneaux[rang], rang + 1, creneaux.length))];
       }
+      if (action === 'indispo') return [chuchoter(semaineAChoisir())];
+      if (action === 'ajouter') return [remplacer(semaineAChoisir())];
+      if (action === 'semaine') {
+        const [semaine] = i.data.values;
+        if (semaine === 'mois') return [remplacer(choixRang())];
+        const jours = joursDe(semaine, aujourdhui());
+        return [remplacer(jours.length ? choixJours(semaine, jours) : semaineAChoisir(DEPASSE))];
+      }
+      if (action === 'jours') {
+        const jours = joursChoisis(id, i.data.values);
+        return [remplacer(jours.length ? choixMoment(id, jours) : semaineAChoisir(DEPASSE))];
+      }
+      if (action === 'quand') return [remplacer(await noterIndispos(moi, id, [...detail], moment))];
+      if (action === 'annuler') {
+        for (const numero of id.split('-')) await base.retirerIndispo(Number(numero), moi.id);
+        return [remplacer(semaineAChoisir('C’est annulé.\n'))];
+      }
+      if (action === 'liste') return [remplacer(listeIndispos(await base.indispos(aujourdhui()), moi.id, aujourdhui()))];
       if (action === 'retirer') {
         await base.retirerIndispo(Number(i.data.values[0]), moi.id);
         return [remplacer(listeIndispos(await base.indispos(aujourdhui()), moi.id, aujourdhui()))];

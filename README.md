@@ -4,6 +4,7 @@ Un bot Discord qui trouve la date de la prochaine session et l'ajoute à l'agend
 
 ## Dans Discord
 - `/session` : propose 8 dates sur les 6 prochaines semaines. Chacun répond oui, peut-être ou non. Quand 5 personnes ont dit oui ou peut-être à une date, sans aucun non, un bouton « Valider » apparaît.
+- Bouton « Je ne suis pas dispo » : on choisit la semaine (ou « Toutes les semaines », ou « Tous les mois » pour « le premier samedi du mois »), les jours, puis le moment, sans rien écrire. Il est sous chaque vote, et dans le message que `/bouton-indispo` affiche (à lancer une fois, dans un petit salon à part ou à épingler).
 - `/indispo chaque-semaine` : un jour qui revient (« le mardi soir »), avec une fin si besoin.
 - `/indispo dates` : un jour précis ou une période.
 - `/list-indispo` : les indispos de tout le monde ; chacun peut y retirer les siennes.

@@ -11,6 +11,7 @@ const pluriel = (n, un, plusieurs) => `${n} ${n > 1 ? plusieurs : un}`;
 const nomSur = (nom) => nom.slice(0, 32).replace(/[\\*_~`|<>[\]()#@]/g, '\\$&');
 const MARQUES = { oui: '✅', peut: '❔', non: '❌' };
 const MOTS = { oui: 'oui', peut: 'peut-être', non: 'non' };
+const boutonIndispo = () => bouton('indispo', 'Je ne suis pas dispo', GRIS, '🚫');
 const majuscule = (x) => x[0].toUpperCase() + x.slice(1);
 
 export const texteSimple = (content) => ({ content, embeds: [], components: [], allowed_mentions: PERSONNE });
@@ -40,6 +41,7 @@ export function messageVote({ session, creneaux, joueurs, prevenir = false }) {
     components: [
       ligne(
         bouton(`rep:${session.id}`, 'Répondre', BLEU, '🗳️'),
+        boutonIndispo(),
         ...(toutRefuse ? [bouton(`autres:${session.id}:${session.tour}`, 'Autres dates', GRIS, '🔄')] : []),
       ),
       ...rangees(creneaux.flatMap((c, i) => (convient(c, joueurs)
@@ -83,16 +85,94 @@ export const dejaUnVote = (session, serveur) => ({
   components: [ligne(bouton(`stop:${session.id}`, 'Arrêter ce vote', ROUGE))],
 });
 
-const MOMENTS = { soir: ' soir', aprem: ' après-midi', journee: '' };
-export function indispoEnClair({ jour, moment, du, au }, aujourdhui) {
-  if (jour !== null) return `tous les ${JOURS[jour]}s${MOMENTS[moment]}${au ? `, jusqu’au ${jourEnClair(au, true)}` : ''}`;
-  const annee = (d) => jourEnClair(d, d.slice(0, 4) !== aujourdhui.slice(0, 4));
+/** Le message à épingler, ou à laisser seul dans un petit salon. */
+export const messageBouton = () => ({
+  content: '',
+  embeds: [{
+    title: '🚫 Pas dispo un jour ?',
+    description: 'Touche le bouton et choisis tes jours, il n’y a rien à écrire. Le bot évitera ces dates.',
+    color: 0x5865f2,
+  }],
+  components: [ligne(boutonIndispo())],
+  allowed_mentions: PERSONNE,
+});
+
+// Noter une indispo en trois choix : la semaine (ou le rang dans le mois), les jours, le moment.
+const RANGS = { 1: 'premier', 2: 'deuxième', 3: 'troisième', 4: 'quatrième', 5: 'dernier' };
+const RECOMMENCER = bouton('ajouter', 'Recommencer', GRIS, '↩️');
+export const choixSemaine = (lundis, avant = '') => ({
+  ...texteSimple(`${avant}**Quelle semaine n’es-tu pas dispo ?**`),
+  components: [
+    ligne({
+      type: 3, custom_id: 'semaine', placeholder: 'Choisir une semaine',
+      options: [
+        ...lundis.map((l, i) => ({ label: i ? `Semaine du lundi ${jourEnClair(l)}` : 'Cette semaine', value: l })),
+        { label: 'Toutes les semaines', value: 'toutes', description: 'Par exemple tous les mardis' },
+        { label: 'Tous les mois', value: 'mois', description: 'Par exemple le premier samedi du mois' },
+      ],
+    }),
+    ligne(bouton('liste', 'Voir ou retirer mes indispos', GRIS, '📋')),
+  ],
+});
+
+/** Même menu que la semaine : la réponse prend sa place. */
+export const choixRang = () => ({
+  ...texteSimple('**Lequel dans le mois ?** Tu choisis le jour juste après.'),
+  components: [
+    ligne({
+      type: 3, custom_id: 'semaine', placeholder: 'Le premier, le dernier…',
+      options: Object.entries(RANGS).map(([n, nom]) => ({ label: `Le ${nom} du mois`, value: `mois${n}` })),
+    }),
+    ligne(RECOMMENCER),
+  ],
+});
+
+const chaque = (jour, rang) => (rang ? `le ${RANGS[rang]} ${JOURS[jour]} du mois` : `tous les ${JOURS[jour]}s`);
+const nomDuJour = ({ jour, date, rang }) => (date ? `${JOURS[jour]} ${jourEnClair(date)}` : chaque(jour, rang));
+export function choixJours(semaine, jours) {
+  const options = jours.map((j) => ({ label: majuscule(nomDuJour(j)), value: String(j.jour) }));
+  if (jours[0].date && jours.length > 1) options.unshift({ label: 'Toute la semaine', value: 'tout' });
+  return {
+    ...texteSimple('**Quels jours ?** Tu peux en cocher plusieurs.'),
+    components: [
+      ligne({ type: 3, custom_id: `jours:${semaine}`, placeholder: 'Cocher un ou plusieurs jours', min_values: 1, max_values: options.length, options }),
+      ligne(RECOMMENCER),
+    ],
+  };
+}
+
+export function choixMoment(semaine, jours) {
+  const debut = `quand:${semaine}:${jours.map((j) => j.jour).join('')}`;
+  return {
+    ...texteSimple(`**Pas dispo quand ?**\n${jours.map((j) => `• ${majuscule(nomDuJour(j))}`).join('\n')}`),
+    components: [
+      ligne(bouton(`${debut}:soir`, 'Le soir', BLEU), bouton(`${debut}:aprem`, 'L’après-midi', BLEU), bouton(`${debut}:journee`, 'Toute la journée', BLEU)),
+      ligne(RECOMMENCER),
+    ],
+  };
+}
+
+/** ajoutees : les numéros à effacer si on annule. voteAFaire : la personne n'a pas fini de répondre au vote. */
+export const indisposNotees = (liste, ajoutees, aujourdhui, voteAFaire) => ({
+  ...texteSimple(`**C’est noté, merci !** Tu n’es pas dispo :\n${liste.map((x) => `• ${indispoEnClair(x, aujourdhui)}`).join('\n')}`
+    + (voteAFaire ? '\n\n🗳️ Un vote est en cours : pense à y répondre aussi, avec le bouton « Répondre ».' : '')),
+  components: [ligne(
+    bouton('ajouter', 'En ajouter une autre', BLEU),
+    ...(ajoutees.length ? [bouton(`annuler:${ajoutees.join('-')}`, 'Annuler', ROUGE)] : []),
+  )],
+});
+
+export function indispoEnClair({ jour, rang, moment, du, au }, aujourdhui) {
   const quand = { soir: ', le soir', aprem: ', l’après-midi', journee: '' }[moment];
+  if (rang) return chaque(jour, rang) + quand;
+  if (jour !== null) return `${chaque(jour)}${{ soir: ' soir', aprem: ' après-midi', journee: '' }[moment]}${au ? `, jusqu’au ${jourEnClair(au, true)}` : ''}`;
+  const annee = (d) => jourEnClair(d, d.slice(0, 4) !== aujourdhui.slice(0, 4));
   return (du === au ? `le ${annee(du)}` : `du ${annee(du)} au ${annee(au)}`) + quand;
 }
 
 export function listeIndispos(indispos, personne, aujourdhui) {
-  if (!indispos.length) return texteSimple('Personne n’a noté d’indispo. Pour en ajouter une : `/indispo`');
+  const ajouter = ligne(bouton('ajouter', 'Ajouter une indispo', BLEU));
+  if (!indispos.length) return { ...texteSimple('Personne n’a noté d’indispo.'), components: [ajouter] };
   const blocs = [...Map.groupBy(indispos, (i) => i.personne).values()]
     .map((liste) => `**${nomSur(liste[0].nom)}**\n${liste.map((i) => `• ${indispoEnClair(i, aujourdhui)}`).join('\n')}`);
   let texte = blocs.join('\n\n');
@@ -101,9 +181,9 @@ export function listeIndispos(indispos, personne, aujourdhui) {
   return {
     ...texteSimple(''),
     embeds: [{ title: '📋 Les indispos', description: texte, color: 0x5865f2 }],
-    components: miennes.length ? [ligne({
+    components: [...(miennes.length ? [ligne({
       type: 3, custom_id: 'retirer', placeholder: 'Retirer une de mes indispos',
       options: miennes.map((i) => ({ label: majuscule(indispoEnClair(i, aujourdhui)), value: String(i.id) })),
-    })] : [],
+    })] : []), ajouter],
   };
 }

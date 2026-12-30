@@ -1,5 +1,5 @@
 // Un faux Discord et un faux agenda, en mémoire, pour essayer le bot sans rien mettre en ligne.
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { Miniflare, convertV4MiniflareOptions } from 'miniflare';
 import { creerApp } from '../server/app.js';
 import { ouvrirBase } from '../server/base.js';
@@ -15,7 +15,8 @@ export async function baseLocale() {
     modules: true, script: 'export default {}', d1Databases: ['DB'], compatibilityDate: '2026-12-17',
   }));
   const db = await mf.getD1Database('DB');
-  const sql = lire('../migrations/0001_debut.sql').replace(/--.*$/gm, '');
+  const fichiers = readdirSync(new URL('../migrations/', import.meta.url)).filter((f) => f.endsWith('.sql')).sort();
+  const sql = fichiers.map((f) => lire(`../migrations/${f}`)).join('\n').replace(/--.*$/gm, '');
   await db.batch(sql.split(';').filter((x) => x.trim()).map((x) => db.prepare(x)));
   return { db, fermer: () => mf.dispose() };
 }
@@ -75,7 +76,7 @@ export async function fauxDiscord({ db, agenda, maintenant, surcharge = {}, jour
     });
     const { type, data } = await r.json();
     let affiche = message;
-    if (type === 4) affiche = nouveau(prives, { pour: personne.id }, data);
+    if (type === 4) affiche = data.flags === 64 ? nouveau(prives, { pour: personne.id }, data) : nouveau(salon, {}, data);
     if (type === 5) affiche = nouveau(prives, { pour: personne.id }, { content: 'Le bot réfléchit…', attente: true });
     if (type === 7) Object.assign(message, data);
     parJeton.set(token, affiche);
